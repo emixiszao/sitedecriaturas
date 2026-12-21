@@ -42,7 +42,7 @@
   function rolar(expr, teste, rnd = Math.random) {
     const e = String(expr).replace(/\s/g, '').toLowerCase();
     if (!/^[+-]?(\d*d\d+p?|\d+)([+-](\d*d\d+p?|\d+))*$/.test(e)) return null;
-    let total = 0; const partes = [];
+    let total = 0, natural = 0; const partes = [];
     for (const [, s, termo] of e.matchAll(/([+-]?)([\ddp]+)/g)) {
       const sinal = s === '-' ? -1 : 1, m = termo.match(/^(\d*)d(\d+)(p?)$/);
       if (!m) { total += sinal * +termo; partes.push(s + termo); continue; }
@@ -50,11 +50,25 @@
       if (n < 1 || n > 100 || faces < 2) return null;
       const d = Array.from({ length: n }, () => 1 + Math.floor(rnd() * faces));
       const v = m[3] ? Math.min(...d) : teste && faces === 20 ? Math.max(...d) : d.reduce((a, b) => a + b, 0);
+      if (faces === 20 && (teste || m[3])) natural = v;
       total += sinal * v; partes.push(`${s}[${d.join(', ')}]`);
     }
-    return { total, detalhe: partes.join(' ') };
+    return { total, natural, detalhe: partes.join(' ') };
   }
 
-  const api = { TIPOS, DEFESAS, HAB, migrar, calcularDano, rolar };
+  // crítico: o dado (sem bônus) atinge a margem; multiplica só a quantidade de dados
+  const multiplicar = (e, m) => String(e).replace(/(\d*)d(\d)/gi, (_, n, f) => `${(+n || 1) * m}d${f}`);
+  function atacar(a, rnd = Math.random) {
+    const ataque = a.ataque ? rolar(a.ataque, true, rnd) : null;
+    const margem = +a.margem || 20, mult = +a.mult || 2;
+    const crit = !!ataque && ataque.natural >= margem;
+    const danos = [{ dano: a.dano, tipo: a.tipoDano }, ...(a.extras || [])].filter(x => x.dano).map(x => {
+      const expr = crit && x.multi !== false ? multiplicar(x.dano, mult) : x.dano;
+      return { expr, tipo: x.tipo, r: rolar(expr, false, rnd) };
+    });
+    return { ataque, crit, mult, danos, total: danos.reduce((t, d) => t + (d.r ? d.r.total : 0), 0) };
+  }
+
+  const api = { atacar, TIPOS, DEFESAS, HAB, migrar, calcularDano, rolar };
   if (typeof module !== 'undefined') module.exports = api; else g.Regras = api;
 })(this);
