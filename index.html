@@ -27,11 +27,16 @@ nav button{background:none;border:0;padding:6px 12px}nav button.on{background:va
 .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.largo{grid-column:1/-1}
 #res{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;width:min(460px,92vw);max-height:85vh;overflow:auto;text-align:center;background:#000;border:3px solid var(--verm);padding:22px;font-size:1.15rem}#res:empty{display:none}
 #res .num{font-size:5.5rem}.partes{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 40px}.partes b.tipo{display:block;text-transform:uppercase;color:#e5636b}
+aside{position:fixed;top:0;right:0;bottom:0;width:270px;overflow:auto;background:#161619;border-left:1px solid var(--linha);padding:12px;z-index:4;display:none}
+body.reg aside{display:block}@media(min-width:1280px){body.reg{padding-right:270px}}
+.ent{display:block;width:100%;margin:2px 0 12px;border-color:var(--verm);text-align:center}.cols{display:flex;justify-content:space-around}.cols b{font:700 1.7rem Oswald,sans-serif;display:block}
+.crit,#res .crit .num{color:#ff3b45}.total{position:absolute;right:14px;top:10px;text-align:right}.total b{font:700 2.2rem Oswald,sans-serif;display:block}
+#res{padding-top:80px;animation:surge .18s ease-out}@keyframes surge{from{opacity:0;filter:blur(8px)}}@media(prefers-reduced-motion:reduce){#res{animation:none}}
 </style>
 </head>
 <body>
-<header class="bar"><h1 style="flex:1">Ameaças</h1><button data-a="home">Biblioteca</button><button data-a="elementos">Elementos</button></header>
-<main id="app"></main><div id="res" role="status"></div>
+<header class="bar"><h1 style="flex:1">Ameaças</h1><button data-a="home">Biblioteca</button><button data-a="elementos">Elementos</button><button data-a="verRegistro">Registro</button></header>
+<main id="app"></main><div id="res" role="status"></div><aside id="reg" aria-label="Registro de rolagens"></aside>
 <script src="regras.js"></script>
 <script>
 const $=s=>document.querySelector(s), app=$('#app');
@@ -45,6 +50,16 @@ let lista=ler('fichas',[exemplo]).map(Regras.migrar), elem=ler('elementos',elemB
 let tela='home', id, aba='Status', busca='', fEl='', fVd='', log='', apagar;
 const salvar=()=>{try{localStorage.setItem('fichas',JSON.stringify(lista));localStorage.setItem('elementos',JSON.stringify(elem))}catch{aviso('Não foi possível salvar. Exporte suas fichas.')}};
 const aviso=h=>$('#res').innerHTML=h&&h+'<div class="fraco">toque para fechar</div>';
+let registro=ler('registro',[]);
+function desenharRegistro(){$('#reg').innerHTML='<div class="bar"><b style="flex:1">Registro</b><button data-a="limpar">Limpar</button><button data-a="verRegistro">Fechar</button></div>'+registro.map((x,i)=>`<p style="margin:10px 0 0">${esc(x.quem)}</p><button class="ent" data-a="rever" data-n="${i}"><b>${esc(x.nome)}</b><span class="cols">${x.cols.map(([r,v])=>`<span class="${x.crit?'crit':''}"><b>${esc(v)}</b>${r}</span>`).join('')}</span></button><small class="fraco">${esc(x.data)}</small>`).join('')}
+function mostrar(nome,cols,crit,html){
+  registro=[{quem:atual().nome,nome,cols,crit,html,data:new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})},...registro].slice(0,50);
+  try{localStorage.setItem('registro',JSON.stringify(registro))}catch{}
+  desenharRegistro();abrirResultado(html);
+}
+function abrirResultado(h){const r=$('#res');r.style.animation='none';r.offsetHeight;r.style.animation='';aviso(h)}
+const parte=(r,rotulo,expr)=>`<div>${r?`<b class="num">${r.total}</b><b class="tipo">(${esc(rotulo)})</b><small>${esc(expr)}: ${r.detalhe}</small>`:`Expressão inválida: ${esc(expr)}`}</div>`;
+const botaoAtaque=(a,i)=>a.ataque||a.dano?`<button class="dado" data-a="atacar" data-i="${i}">Atacar ${esc([a.ataque,[a,...(a.extras||[])].filter(x=>x.dano).map(x=>x.dano+' '+(x.tipoDano||x.tipo)).join(' + ')].filter(Boolean).join(' | '))}</button>`:'';
 const botaoDano=partes=>{const p=partes.filter(x=>x[0]);return p.length?`<button class="dado" data-a="rolardano" data-p="${esc(JSON.stringify(p))}">Dano ${esc(p.map(x=>x.join(' ')).join(' + '))}</button>`:''};
 const atual=()=>lista.find(c=>c.id===id);
 const botao=(expr,nome,teste=1)=>expr?`<button class="dado" data-a="rolar" data-e="${esc(expr)}" data-n="${esc(nome)}" data-t="${teste}">${esc(nome)} ${esc(expr)}</button>`:'';
@@ -78,7 +93,7 @@ function ficha(){
     ${c.esp.length?'<h2>Habilidades especiais</h2><div class="tags">'+c.esp.filter(k=>Regras.HAB[k]).map(k=>{const[n,d]=Regras.HAB[k];return`<span class="tag" tabindex="0" data-tip="${d}">${n}${k==='cura'?' '+esc(c.cura)+(c.curaExc?'/'+esc(c.curaExc):''):''}</span>`}).join('')+'</div>':''}
     <h2>Perícias</h2>${String(c.pericias||'').split('\n').map(p=>{const m=p.match(/^(.*?)\s+([\dd+\-p]+)\s*$/);return m?botao(m[2],m[1]):esc(p)}).join('')}
     <h2>Deslocamento</h2>${esc(c.desl)}`;
-  else if(aba==='Combate') h+=['Passiva','Padrão','Movimento','Completa','Livre','Reação','Outra'].map(t=>{const l=(c.acoes||[]).filter(a=>a.tipo===t);return l.length?`<h2>${t}</h2>`+l.map(a=>`<div class="linha ${a.destaque?'dest':''}"><b>${esc(a.nome)}</b> ${botao(a.ataque,'Ataque')}${botaoDano([[a.dano,a.tipoDano],...(a.extras||[]).map(x=>[x.dano,x.tipo])])}<div class="pre">${texto(a.desc)}</div></div>`).join(''):''}).join('')||'<p>Sem ações. Use “Editar” para adicionar.</p>';
+  else if(aba==='Combate') h+=['Passiva','Padrão','Movimento','Completa','Livre','Reação','Outra'].map(t=>{const l=(c.acoes||[]).filter(a=>a.tipo===t);return l.length?`<h2>${t}</h2>`+l.map(a=>`<div class="linha ${a.destaque?'dest':''}"><b>${esc(a.nome)}</b> ${botaoAtaque(a,c.acoes.indexOf(a))}<div class="pre">${texto(a.desc)}</div></div>`).join(''):''}).join('')||'<p>Sem ações. Use “Editar” para adicionar.</p>';
   else h+=`<p class="pre">${esc(c[aba==='Descrição'?'descricao':'comportamento'])||'Nada registrado. Use “Editar” para escrever.'}</p>`;
   app.innerHTML=h+`<div class="bar" style="margin-top:32px"><button data-a="editar">Editar</button><button data-a="duplicar">Duplicar</button><button data-a="exportar" data-um="1">Exportar ficha</button><button data-a="excluir">${apagar?'Confirmar exclusão':'Excluir'}</button></div>`;
 }
@@ -96,7 +111,7 @@ function editor(){
   <h2>Habilidades especiais</h2><details><summary>Adicionar habilidade</summary>${Object.entries(Regras.HAB).map(([k,[n,d]])=>`<label class="linha" style="display:block" title="${d}"><input type="checkbox" data-marca="esp" value="${k}" ${r.esp.includes(k)?'checked':''}> <b>${n}</b><br><span class="fraco">${d}</span></label>`).join('')}
   <div class="f">${inp(['cura','Valor da Cura Acelerada'])}${inp(['curaExc','Não cura dano de (opcional)'])}</div></details>
   <h2>Habilidades e ações</h2>
-  ${r.acoes.map((a,i)=>`<div class="f linha" data-i="${i}"><label>Nome<input data-ac="nome" value="${esc(a.nome)}"></label><label>Tipo<select data-ac="tipo">${opcoes(['Passiva','Padrão','Movimento','Completa','Livre','Reação','Outra'],a.tipo)}</select></label><label>Ataque<input data-ac="ataque" value="${esc(a.ataque)}"></label><label>Dano<input data-ac="dano" value="${esc(a.dano)}"></label><label>Tipo de dano<select data-ac="tipoDano">${opcoes(Regras.TIPOS,a.tipoDano)}</select></label>${(a.extras||[]).map((x,j)=>`<label>Dano secundário<input data-x="${j}" data-xk="dano" value="${esc(x.dano)}" placeholder="1d6"></label><label>Tipo secundário<select data-x="${j}" data-xk="tipo">${opcoes(Regras.TIPOS,x.tipo)}</select></label><button data-a="tirarDano" data-j="${j}">Remover dano secundário</button>`).join('')}<button data-a="maisDano">Adicionar dano secundário</button><label><input type="checkbox" data-ac="destaque" style="width:auto" ${a.destaque?'checked':''}> Destacar</label><label class="largo">Descrição<textarea data-ac="desc">${esc(a.desc)}</textarea></label><button data-a="tirar">Remover ação</button></div>`).join('')}
+  ${r.acoes.map((a,i)=>`<div class="f linha" data-i="${i}"><label>Nome<input data-ac="nome" value="${esc(a.nome)}"></label><label>Tipo<select data-ac="tipo">${opcoes(['Passiva','Padrão','Movimento','Completa','Livre','Reação','Outra'],a.tipo)}</select></label><label>Ataque<input data-ac="ataque" value="${esc(a.ataque)}"></label><label>Dano<input data-ac="dano" value="${esc(a.dano)}"></label><label>Tipo de dano<select data-ac="tipoDano">${opcoes(Regras.TIPOS,a.tipoDano)}</select></label>${(a.extras||[]).map((x,j)=>`<label>Dano secundário<input data-x="${j}" data-xk="dano" value="${esc(x.dano)}" placeholder="1d6"></label><label>Tipo secundário<select data-x="${j}" data-xk="tipo">${opcoes(Regras.TIPOS,x.tipo)}</select></label><label><input type="checkbox" data-x="${j}" data-xk="multi" style="width:auto" ${x.multi!==false?'checked':''}> Multiplica no crítico</label><button data-a="tirarDano" data-j="${j}">Remover dano secundário</button>`).join('')}<button data-a="maisDano">Adicionar dano secundário</button><label>Margem de crítico<input type="number" min="1" max="20" data-ac="margem" value="${esc(a.margem||20)}"></label><label>Multiplicador (×)<input type="number" min="2" data-ac="mult" value="${esc(a.mult||2)}"></label><label><input type="checkbox" data-ac="destaque" style="width:auto" ${a.destaque?'checked':''}> Destacar</label><label class="largo">Descrição<textarea data-ac="desc">${esc(a.desc)}</textarea></label><button data-a="tirar">Remover ação</button></div>`).join('')}
   <p class="bar"><button data-a="maisAcao">Adicionar ação</button><button class="p" data-a="gravar">Salvar ficha</button><button data-a="cancelar">Cancelar</button></p>`;
 }
 document.addEventListener('input',e=>{
@@ -104,7 +119,7 @@ document.addEventListener('input',e=>{
   if(['busca','fEl','fVd'].includes(t.id)){if(t.id==='busca')busca=t.value;else if(t.id==='fEl')fEl=t.value;else fVd=t.value;itens()}
   if(d.el){elem[d.el]=t.value;salvar()}
   if(d.k)rascunho[d.k]=t.value;
-  if(d.xk)rascunho.acoes[t.closest('[data-i]').dataset.i].extras[d.x][d.xk]=t.value;
+  if(d.xk)rascunho.acoes[t.closest('[data-i]').dataset.i].extras[d.x][d.xk]=t.type==='checkbox'?t.checked:t.value;
   if(d.rd)rascunho.res[d.rd]=Math.max(0,+t.value||0);
   if(d.marca){const k=d.marca;rascunho[k]=rascunho[k].filter(x=>x!==t.value);if(t.checked)rascunho[k].push(t.value)}
   if(d.ac)rascunho.acoes[t.closest('[data-i]').dataset.i][d.ac]=t.type==='checkbox'?t.checked:t.value;
@@ -121,10 +136,18 @@ document.addEventListener('change',async e=>{
   }catch{aviso('Arquivo inválido. Use um JSON exportado por este site.')}
 });
 document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-a]'); if(!b){if(e.target.closest('#res'))aviso('');return}
+  const b=e.target.closest('[data-a]'); if(!b){if(!e.target.closest('aside'))aviso('');return}
   const a=b.dataset.a, c=atual();
-  if(a==='rolar'){const r=Regras.rolar(b.dataset.e,+b.dataset.t);return aviso(r?`${esc(b.dataset.n)} (${esc(b.dataset.e)})<b class="num">${r.total}</b>${r.detalhe}`:'Expressão inválida. Use algo como 3d20+15.')}
-  if(a==='rolardano'){return aviso('<div class="partes">'+JSON.parse(b.dataset.p).map(([ex,tp])=>{const r=Regras.rolar(ex,0);return `<div>${r?`<b class="num">${r.total}</b><b class="tipo">(${esc(tp)})</b><small>${esc(ex)}: ${r.detalhe}</small>`:`Expressão inválida: ${esc(ex)}`}</div>`}).join('')+'</div>')}
+  if(a==='rolar'){const r=Regras.rolar(b.dataset.e,+b.dataset.t);return r?mostrar(b.dataset.n,[['Resultado',r.total]],false,`${esc(b.dataset.n)} (${esc(b.dataset.e)})<b class="num">${r.total}</b>${r.detalhe}`):aviso('Expressão inválida. Use algo como 3d20+15.')}
+  if(a==='rolardano'){const p=JSON.parse(b.dataset.p).map(([ex,tp])=>({ex,tp,r:Regras.rolar(ex,0)}));return mostrar('Dano',[['Dano',p.reduce((t,x)=>t+(x.r?.total||0),0)]],false,'<div class="partes">'+p.map(x=>parte(x.r,x.tp,x.ex)).join('')+'</div>')}
+  if(a==='atacar'){
+    const ac=c.acoes[b.dataset.i], r=Regras.atacar(ac), cols=[];
+    if(r.ataque)cols.push(['Ataque',r.ataque.total]); if(r.danos.length)cols.push(['Dano',r.total]);
+    return mostrar(ac.nome||'Ataque',cols,r.crit,`<div class="${r.crit?'crit':''}">${r.danos.length?`<div class="total">Dano total<b>${r.total}</b></div>`:''}<b>${esc(ac.nome)}</b>${r.crit?`<div><b>CRÍTICO ×${r.mult}</b></div>`:''}${r.ataque?parte(r.ataque,'ataque',ac.ataque):ac.ataque?'<div>Ataque inválido</div>':''}<hr><div class="partes">${r.danos.map(d=>parte(d.r,d.tipo,d.expr)).join('')}</div></div>`);
+  }
+  if(a==='rever')return abrirResultado(registro[b.dataset.n].html);
+  if(a==='verRegistro')return document.body.classList.toggle('reg');
+  if(a==='limpar'){registro=[];try{localStorage.removeItem('registro')}catch{}return desenharRegistro()}
   if(['dano','manual','cura','definir'].includes(a)){
     const v=$('#val').value; if(v===''||+v<0)return aviso('Informe um valor.');
     const n=Math.floor(+v), antes=+c.pv;
@@ -159,7 +182,8 @@ document.addEventListener('click',e=>{
   }
   render();
 });
-render();
+if(innerWidth>=1280)document.body.classList.add('reg');
+desenharRegistro();render();
 </script>
 </body>
 </html>
