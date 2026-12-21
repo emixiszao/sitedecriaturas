@@ -26,6 +26,9 @@ nav button{background:none;border:0;padding:6px 12px}nav button.on{background:va
 .dest{border-left:4px solid #e0a030;padding-left:10px}
 .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.largo{grid-column:1/-1}
 #res{position:fixed;right:12px;bottom:12px;max-width:min(340px,90vw);background:#000;border:2px solid var(--verm);padding:10px 16px}#res:empty{display:none}
+.def{display:grid;grid-template-columns:1fr 70px 110px 80px;gap:8px;align-items:center;border-bottom:1px solid var(--linha);padding:3px 0;text-transform:capitalize}.def input[type=number]{width:100%}
+.tags{position:relative}.tag{display:inline-block;margin:0 12px 6px 0;border-bottom:1px dotted;cursor:help;font-weight:700}
+.tag:hover::after,.tag:focus::after{content:attr(data-tip);position:absolute;left:0;right:0;top:100%;z-index:2;background:#000;border:1px solid var(--verm);padding:8px;font-weight:400}
 </style>
 </head>
 <body>
@@ -40,7 +43,7 @@ const ler=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return
 const novoId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const exemplo={id:novoId(),nome:'Rastejante (exemplo inventado)',vd:20,elemento:'Sangue',tamanho:'Médio',pv:40,pvMax:40,agi:2,for:2,int:0,pre:1,vig:2,defesa:15,fort:'2d20+5',ref:'2d20+5',von:'1d20',percepcao:'1d20+5',iniciativa:'2d20+5',desl:'9m (6q)',pericias:'Furtividade 2d20+5',res:'balístico 10',imu:'mental',vul:'morte',acoes:[{tipo:'Padrão',nome:'Garras',ataque:'2d20+7',dano:'1d8+4',tipoDano:'corte',desc:'Ataque corpo a corpo.'}],comportamento:'- Prioriza agentes isolados.'};
 const elemBase={Sangue:'Sentimentos, instintos, intensidade, violência, desejo, corpo.\nOpressor de Conhecimento.',Morte:'Espiral do tempo, deterioração, envelhecimento, energia vital.\nOpressora de Sangue.',Conhecimento:'Consciência, percepção, informação, mistério, mente.\nOpressor de Energia.',Energia:'Caos, transformação, imprevisibilidade, instabilidade.\nOpressora de Morte.',Medo:'O elemento mais misterioso; ligado à relação entre paranormal e realidade.\nNeutro.'};
-let lista=ler('fichas',[exemplo]), elem=ler('elementos',elemBase);
+let lista=ler('fichas',[exemplo]).map(Regras.migrar), elem=ler('elementos',elemBase);
 let tela='home', id, aba='Status', busca='', fEl='', fVd='', log='', apagar;
 const salvar=()=>{try{localStorage.setItem('fichas',JSON.stringify(lista));localStorage.setItem('elementos',JSON.stringify(elem))}catch{aviso('Não foi possível salvar. Exporte suas fichas.')}};
 const aviso=h=>$('#res').innerHTML=h;
@@ -67,18 +70,20 @@ function ficha(){
   const c=atual(); let h=`<div class="cab" style="--el:${E[c.elemento]}"><h1>${esc(c.nome)}</h1>${esc(c.elemento)}, ${esc(c.tamanho)}. <b>VD ${esc(c.vd)}</b></div>
   <b class="num pv">${c.pv} / ${c.pvMax} PV</b><div class="vida"><i style="width:${Math.max(0,Math.min(100,c.pv/c.pvMax*100||0))}%"></i></div>
   <div class="bar"><input id="val" type="number" min="0" placeholder="Valor" style="width:100px" aria-label="Valor"><select id="tipo" aria-label="Tipo de dano">${opcoes(Regras.TIPOS)}</select><button class="p" data-a="dano">Aplicar dano</button><button data-a="manual">Dano direto</button><button data-a="cura">Curar</button><button data-a="definir">Definir PV</button></div><p class="fraco">${esc(log)}</p>
+  ${c.ppDt||c.ppDano?`<div class="dest linha tags"><span class="tag" tabindex="0" data-tip="Ao enxergar a criatura, o personagem testa Vontade. Falha: sofre o dano mental. Sucesso: metade. Quem tem o NEX indicado é imune.">Presença Perturbadora</span> <b>DT ${esc(c.ppDt)}</b>, dano mental <b>${esc(c.ppDano)}</b>${c.ppNex?`, imune com NEX ${esc(c.ppNex)}%+`:''} ${botao(c.ppDano,'Rolar',0)}</div>`:''}
   <nav>${['Status','Combate','Descrição','Comportamento'].map(a=>`<button data-a="aba" data-v="${a}" class="${a===aba?'on':''}">${a}</button>`).join('')}</nav>`;
   if(aba==='Status') h+=`<div class="atr">${['agi','for','int','pre','vig'].map(a=>`<div>${a.toUpperCase()}<b class="num">${esc(c[a])}</b></div>`).join('')}</div>
     <h2>Sentidos</h2>${botao(c.percepcao,'Percepção')}${botao(c.iniciativa,'Iniciativa')} ${esc(c.sentidos)}
     <h2>Defesa ${esc(c.defesa)}</h2>${botao(c.fort,'Fortitude')}${botao(c.ref,'Reflexos')}${botao(c.von,'Vontade')}
-    ${[['Resistências',c.res],['Vulnerabilidades',c.vul],['Imunidades',c.imu]].filter(x=>x[1]).map(x=>`<div class="linha"><b>${x[0]}:</b> ${esc(x[1])}</div>`).join('')}
+    ${[['Resistências',Object.entries(c.res).filter(x=>x[1]).map(([t,v])=>`${t} ${v}`)],['Vulnerabilidades',c.vul],['Imunidades',[...c.imu,c.imuCond].filter(Boolean)]].filter(x=>x[1].length).map(x=>`<div class="linha"><b>${x[0]}:</b> ${esc(x[1].join(', '))}</div>`).join('')}
+    ${c.esp.length?'<h2>Habilidades especiais</h2><div class="tags">'+c.esp.filter(k=>Regras.HAB[k]).map(k=>{const[n,d]=Regras.HAB[k];return`<span class="tag" tabindex="0" data-tip="${d}">${n}${k==='cura'?' '+esc(c.cura)+(c.curaExc?'/'+esc(c.curaExc):''):''}</span>`}).join('')+'</div>':''}
     <h2>Perícias</h2>${String(c.pericias||'').split('\n').map(p=>{const m=p.match(/^(.*?)\s+([\dd+\-p]+)\s*$/);return m?botao(m[2],m[1]):esc(p)}).join('')}
     <h2>Deslocamento</h2>${esc(c.desl)}`;
   else if(aba==='Combate') h+=['Passiva','Padrão','Movimento','Completa','Livre','Reação','Outra'].map(t=>{const l=(c.acoes||[]).filter(a=>a.tipo===t);return l.length?`<h2>${t}</h2>`+l.map(a=>`<div class="linha ${a.destaque?'dest':''}"><b>${esc(a.nome)}</b> ${botao(a.ataque,'Ataque')}${botao(a.dano,'Dano',0)} ${a.dano?esc(a.tipoDano):''}<div class="pre">${texto(a.desc)}</div></div>`).join(''):''}).join('')||'<p>Sem ações. Use “Editar” para adicionar.</p>';
   else h+=`<p class="pre">${esc(c[aba==='Descrição'?'descricao':'comportamento'])||'Nada registrado. Use “Editar” para escrever.'}</p>`;
   app.innerHTML=h+`<div class="bar" style="margin-top:32px"><button data-a="editar">Editar</button><button data-a="duplicar">Duplicar</button><button data-a="exportar" data-um="1">Exportar ficha</button><button data-a="excluir">${apagar?'Confirmar exclusão':'Excluir'}</button></div>`;
 }
-const campos=[['nome','Nome'],['vd','VD'],['pvMax','PV máximos'],['agi','AGI'],['for','FOR'],['int','INT'],['pre','PRE'],['vig','VIG'],['defesa','Defesa'],['percepcao','Percepção'],['iniciativa','Iniciativa'],['fort','Fortitude'],['ref','Reflexos'],['von','Vontade'],['sentidos','Sentidos especiais'],['desl','Deslocamento'],['res','Resistências (balístico 10, corte 5)'],['vul','Vulnerabilidades'],['imu','Imunidades']];
+const campos=[['nome','Nome'],['vd','VD'],['pvMax','PV máximos'],['agi','AGI'],['for','FOR'],['int','INT'],['pre','PRE'],['vig','VIG'],['defesa','Defesa'],['percepcao','Percepção'],['iniciativa','Iniciativa'],['fort','Fortitude'],['ref','Reflexos'],['von','Vontade'],['sentidos','Sentidos especiais'],['desl','Deslocamento'],['imuCond','Imunidade a condições (ex.: paralisia)']];
 const areas=[['pericias','Perícias, uma por linha (Furtividade 2d20+5)'],['descricao','Descrição'],['comportamento','Comportamento e lembretes']];
 let rascunho;
 const inp=([k,r])=>`<label>${r}<input data-k="${k}" value="${esc(rascunho[k])}"></label>`;
@@ -86,7 +91,12 @@ function editor(){
   const r=rascunho;
   app.innerHTML=`<div class="f">${campos.map(inp).join('')}<label>Elemento<select data-k="elemento">${opcoes(Object.keys(E),r.elemento)}</select></label><label>Tamanho<select data-k="tamanho">${opcoes(['Minúsculo','Pequeno','Médio','Grande','Enorme','Colossal'],r.tamanho)}</select></label>
   ${areas.map(([k,n])=>`<label class="largo">${n}<textarea data-k="${k}">${esc(r[k])}</textarea></label>`).join('')}</div>
-  <p><button data-a="verElem">Consultar elemento</button></p><p class="pre fraco" id="ref"></p><h2>Habilidades e ações</h2>
+  <p><button data-a="verElem">Consultar elemento</button></p><p class="pre fraco" id="ref"></p><h2>Resistências, vulnerabilidades e imunidades</h2>
+  ${Regras.DEFESAS.map(t=>`<div class="def"><b>${t}</b><input type="number" min="0" placeholder="RD" aria-label="Resistência a ${t}" data-rd="${t}" value="${esc(r.res[t])}">${[['vul','Vulnerável'],['imu','Imune']].map(([k,n])=>`<label><input type="checkbox" data-marca="${k}" value="${t}" ${r[k].includes(t)?'checked':''}> ${n}</label>`).join('')}</div>`).join('')}
+  <h2>Presença Perturbadora</h2><div class="f">${inp(['ppDt','DT de Vontade'])}${inp(['ppDano','Dano mental (ex.: 2d6)'])}${inp(['ppNex','Imunes a partir de NEX (%)'])}</div>
+  <h2>Habilidades especiais</h2><details><summary>Adicionar habilidade</summary>${Object.entries(Regras.HAB).map(([k,[n,d]])=>`<label class="linha" style="display:block" title="${d}"><input type="checkbox" data-marca="esp" value="${k}" ${r.esp.includes(k)?'checked':''}> <b>${n}</b><br><span class="fraco">${d}</span></label>`).join('')}
+  <div class="f">${inp(['cura','Valor da Cura Acelerada'])}${inp(['curaExc','Não cura dano de (opcional)'])}</div></details>
+  <h2>Habilidades e ações</h2>
   ${r.acoes.map((a,i)=>`<div class="f linha" data-i="${i}"><label>Nome<input data-ac="nome" value="${esc(a.nome)}"></label><label>Tipo<select data-ac="tipo">${opcoes(['Passiva','Padrão','Movimento','Completa','Livre','Reação','Outra'],a.tipo)}</select></label><label>Ataque<input data-ac="ataque" value="${esc(a.ataque)}"></label><label>Dano<input data-ac="dano" value="${esc(a.dano)}"></label><label>Tipo de dano<select data-ac="tipoDano">${opcoes(Regras.TIPOS,a.tipoDano)}</select></label><label><input type="checkbox" data-ac="destaque" style="width:auto" ${a.destaque?'checked':''}> Destacar</label><label class="largo">Descrição<textarea data-ac="desc">${esc(a.desc)}</textarea></label><button data-a="tirar">Remover ação</button></div>`).join('')}
   <p class="bar"><button data-a="maisAcao">Adicionar ação</button><button class="p" data-a="gravar">Salvar ficha</button><button data-a="cancelar">Cancelar</button></p>`;
 }
@@ -95,6 +105,8 @@ document.addEventListener('input',e=>{
   if(['busca','fEl','fVd'].includes(t.id)){if(t.id==='busca')busca=t.value;else if(t.id==='fEl')fEl=t.value;else fVd=t.value;itens()}
   if(d.el){elem[d.el]=t.value;salvar()}
   if(d.k)rascunho[d.k]=t.value;
+  if(d.rd)rascunho.res[d.rd]=Math.max(0,+t.value||0);
+  if(d.marca){const k=d.marca;rascunho[k]=rascunho[k].filter(x=>x!==t.value);if(t.checked)rascunho[k].push(t.value)}
   if(d.ac)rascunho.acoes[t.closest('[data-i]').dataset.i][d.ac]=t.type==='checkbox'?t.checked:t.value;
 });
 document.addEventListener('change',async e=>{
@@ -102,7 +114,7 @@ document.addEventListener('change',async e=>{
   try{
     const novas=[].concat(JSON.parse(await e.target.files[0].text()));
     if(!novas.every(c=>c&&c.id&&typeof c.nome==='string'&&Array.isArray(c.acoes)))throw 0;
-    novas.forEach(n=>{n.pv=+n.pv||0;n.pvMax=+n.pvMax||0;const i=lista.findIndex(c=>c.id===n.id);i<0?lista.push(n):lista[i]=n});
+    novas.forEach(n=>{Regras.migrar(n);n.pv=+n.pv||0;n.pvMax=+n.pvMax||0;const i=lista.findIndex(c=>c.id===n.id);i<0?lista.push(n):lista[i]=n});
     salvar();render();aviso(`${novas.length} ficha(s) importada(s).`);
   }catch{aviso('Arquivo inválido. Use um JSON exportado por este site.')}
 });
@@ -123,7 +135,7 @@ document.addEventListener('click',e=>{
   if(a==='abrir'){id=b.dataset.id;tela='ficha';aba='Status';log=''}
   if(a==='fav'){const x=lista.find(x=>x.id===b.dataset.id);x.fav=!x.fav;salvar()}
   if(a==='aba')aba=b.dataset.v;
-  if(a==='nova'){rascunho={id:novoId(),nome:'Nova criatura',vd:20,elemento:'Sangue',tamanho:'Médio',pv:10,pvMax:10,agi:1,for:1,int:1,pre:1,vig:1,acoes:[]};tela='editar'}
+  if(a==='nova'){rascunho={id:novoId(),nome:'Nova criatura',vd:20,elemento:'Sangue',tamanho:'Médio',pv:10,pvMax:10,agi:1,for:1,int:1,pre:1,vig:1,acoes:[]};Regras.migrar(rascunho);tela='editar'}
   if(a==='editar'){rascunho=structuredClone(c);rascunho.acoes??=[];tela='editar'}
   if(a==='maisAcao')rascunho.acoes.push({tipo:'Padrão',tipoDano:'corte'});
   if(a==='tirar')rascunho.acoes.splice(b.closest('[data-i]').dataset.i,1);
