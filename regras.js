@@ -9,14 +9,31 @@
     return { tipo: norm(m[1]), valor: +m[2] || 0 };
   }).filter(x => x.tipo);
 
+  const DEFESAS = [...TIPOS, 'paranormal'];
+  const HAB = {
+    faro: ['Faro', 'Olfato apurado: não fica desprevenida contra inimigos que não vê, e camuflagem total causa só 20% de falha em alcance curto.'],
+    incorporeo: ['Incorpóreo', 'Sem corpo físico: só é afetada por itens amaldiçoados, rituais ou ameaças incorpóreas. Atravessa sólidos, mas não os manipula. Sem Força: usa Agilidade nos ataques.'],
+    cegas: ['Percepção às Cegas', 'Usa outros sentidos: escuridão e invisibilidade não a afetam. Alcance curto, salvo indicação.'],
+    penumbra: ['Visão na Penumbra', 'Enxerga no escuro (exceto escuridão paranormal) em alcance curto e ignora camuflagem leve por escuridão.'],
+    escuro: ['Visão no Escuro', 'Enxerga no escuro (exceto escuridão paranormal) em alcance médio e ignora camuflagem por escuridão.'],
+    cura: ['Cura Acelerada', 'No início do turno recupera esse valor em PV, exceto dano dos tipos após a barra. Não recupera perdas por fome, sede ou sufocamento.']
+  };
+  // converte fichas antigas (texto) para um campo por tipo
+  function migrar(c) {
+    const achar = n => DEFESAS.find(t => norm(t) === n);
+    if (typeof c.res !== 'object' || !c.res) c.res = Object.fromEntries(lista(c.res).filter(x => achar(x.tipo)).map(x => [achar(x.tipo), x.valor]));
+    for (const k of ['vul', 'imu']) if (!Array.isArray(c[k])) c[k] = lista(c[k]).map(x => achar(x.tipo)).filter(Boolean);
+    c.esp ||= [];
+    return c;
+  }
   function calcularDano(c, bruto, tipo) {
     bruto = Math.max(0, Math.floor(+bruto || 0));
-    const t = norm(tipo), paranormal = ELEM.map(norm).includes(t);
-    const vale = x => x.tipo === t || x.tipo === 'todos' || (paranormal && x.tipo === 'paranormal');
-    if (lista(c.imu).some(vale)) return { final: 0, texto: `${bruto} de ${tipo}: imune, 0 de dano` };
-    let final = bruto, passos = [];
-    if (lista(c.vul).some(vale)) { final *= 2; passos.push('vulnerável ×2'); }
-    const rd = Math.max(0, ...lista(c.res).filter(vale).map(x => x.valor));
+    const chaves = ELEM.includes(tipo) ? [tipo, 'paranormal'] : [tipo];
+    const tem = l => chaves.some(k => (l || []).includes(k));
+    if (tem(c.imu)) return { final: 0, texto: `${bruto} de ${tipo}: imune, 0 de dano` };
+    let final = bruto; const passos = [];
+    if (tem(c.vul)) { final *= 2; passos.push('vulnerável ×2'); }
+    const rd = Math.max(0, ...chaves.map(k => +(c.res || {})[k] || 0));
     if (rd) { final = Math.max(0, final - rd); passos.push(`resistência ${rd}`); }
     return { final, texto: `${bruto} de ${tipo}${passos.length ? ', ' + passos.join(', ') : ''}: ${final} de dano` };
   }
@@ -38,6 +55,6 @@
     return { total, detalhe: partes.join(' ') };
   }
 
-  const api = { TIPOS, calcularDano, rolar };
+  const api = { TIPOS, DEFESAS, HAB, migrar, calcularDano, rolar };
   if (typeof module !== 'undefined') module.exports = api; else g.Regras = api;
 })(this);
