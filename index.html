@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fichas de Ameaças</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Source+Sans+3:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#101012;--cinza:#1b1b1f;--linha:#3a3a40;--txt:#ececea;--fraco:#9b9ba1;--verm:#9e1b24}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.5 'Source Sans 3',sans-serif}
+main,header{max-width:760px;margin:auto;padding:16px}
+h1,h2,h3,.num,nav button{font-family:Oswald,sans-serif;text-transform:uppercase}
+h1{margin:0;font-size:2rem}h2{background:#000;font-size:1rem;padding:3px 10px;margin:28px 0 10px;border-left:4px solid var(--el,var(--verm))}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--cinza);border:1px solid var(--linha);padding:6px 10px}
+button{cursor:pointer}button.p{background:var(--verm);border-color:var(--verm)}:focus-visible{outline:2px solid #e5484d}
+textarea,.f input,.f select{width:100%}textarea{min-height:90px}
+nav,.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}nav{border-bottom:2px solid var(--verm);margin:16px 0}
+nav button{background:none;border:0;padding:6px 12px}nav button.on{background:var(--verm)}
+.item{display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--linha);padding:10px 0}
+.item .nome{flex:1;background:none;border:0;text-align:left;font-weight:700;font-size:1.1rem}
+.fraco{color:var(--fraco)}.cab{border-bottom:4px solid var(--el);padding-bottom:6px}
+.atr{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;border-block:1px solid var(--linha);padding:8px 0}
+.num{font-size:2rem;font-weight:700;display:block;line-height:1.2}
+.linha{border-bottom:1px solid var(--linha);padding:7px 0}.pre{white-space:pre-wrap}
+.pv{font-size:2.6rem}.vida{height:10px;background:var(--cinza);margin-bottom:10px}.vida i{display:block;height:100%;background:var(--verm)}
+.dado{padding:1px 8px;margin:2px;border-color:var(--verm)}
+.dest{border-left:4px solid #e0a030;padding-left:10px}
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.largo{grid-column:1/-1}
+#res{position:fixed;right:12px;bottom:12px;max-width:min(340px,90vw);background:#000;border:2px solid var(--verm);padding:10px 16px}#res:empty{display:none}
+</style>
+</head>
+<body>
+<header class="bar"><h1 style="flex:1">Ameaças</h1><button data-a="home">Biblioteca</button><button data-a="elementos">Elementos</button></header>
+<main id="app"></main><div id="res" role="status"></div>
+<script src="regras.js"></script>
+<script>
+const $=s=>document.querySelector(s), app=$('#app');
+const E={Sangue:'#c0232c',Morte:'#77777f',Conhecimento:'#d9a520',Energia:'#8b4fd8',Medo:'#e8e8e8'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const ler=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const novoId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const exemplo={id:novoId(),nome:'Rastejante (exemplo inventado)',vd:20,elemento:'Sangue',tamanho:'Médio',pv:40,pvMax:40,agi:2,for:2,int:0,pre:1,vig:2,defesa:15,fort:'2d20+5',ref:'2d20+5',von:'1d20',percepcao:'1d20+5',iniciativa:'2d20+5',desl:'9m (6q)',pericias:'Furtividade 2d20+5',res:'balístico 10',imu:'mental',vul:'morte',acoes:[{tipo:'Padrão',nome:'Garras',ataque:'2d20+7',dano:'1d8+4',tipoDano:'corte',desc:'Ataque corpo a corpo.'}],comportamento:'- Prioriza agentes isolados.'};
+const elemBase={Sangue:'Sentimentos, instintos, intensidade, violência, desejo, corpo.\nOpressor de Conhecimento.',Morte:'Espiral do tempo, deterioração, envelhecimento, energia vital.\nOpressora de Sangue.',Conhecimento:'Consciência, percepção, informação, mistério, mente.\nOpressor de Energia.',Energia:'Caos, transformação, imprevisibilidade, instabilidade.\nOpressora de Morte.',Medo:'O elemento mais misterioso; ligado à relação entre paranormal e realidade.\nNeutro.'};
+let lista=ler('fichas',[exemplo]), elem=ler('elementos',elemBase);
+let tela='home', id, aba='Status', busca='', fEl='', fVd='', log='', apagar;
+const salvar=()=>{try{localStorage.setItem('fichas',JSON.stringify(lista));localStorage.setItem('elementos',JSON.stringify(elem))}catch{aviso('Não foi possível salvar. Exporte suas fichas.')}};
+const aviso=h=>$('#res').innerHTML=h;
+const atual=()=>lista.find(c=>c.id===id);
+const botao=(expr,nome,teste=1)=>expr?`<button class="dado" data-a="rolar" data-e="${esc(expr)}" data-n="${esc(nome)}" data-t="${teste}">${esc(nome)} ${esc(expr)}</button>`:'';
+// expressões escritas no texto viram botões
+const texto=s=>esc(s).replace(/\d*d\d+(\s?[+-]\s?\d+)*/g,x=>`<button class="dado" data-a="rolar" data-e="${x}" data-n="Rolagem" data-t="0">${x}</button>`);
+const opcoes=(l,v)=>l.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('');
+
+function render(){
+  if(tela==='home'){
+    app.innerHTML=`<div class="bar"><input id="busca" placeholder="Buscar por nome" value="${esc(busca)}"><select id="fEl"><option value="">Todos os elementos</option>${opcoes(Object.keys(E),fEl)}</select><input id="fVd" type="number" placeholder="VD" style="width:80px" value="${fVd}"></div>
+    <div class="bar" style="margin-top:8px"><button class="p" data-a="nova">Nova criatura</button><button data-a="exportar">Exportar</button><label>Importar <input type="file" id="imp" accept=".json"></label></div><div id="itens"></div>`;
+    itens();
+  }else if(tela==='elementos'){
+    app.innerHTML=Object.keys(E).map(n=>`<h2 style="--el:${E[n]}">${n}</h2><textarea data-el="${n}" aria-label="${n}" style="min-height:140px">${esc(elem[n])}</textarea>`).join('');
+  }else if(tela==='editar') editor(); else ficha();
+}
+function itens(){
+  const l=lista.filter(c=>c.nome.toLowerCase().includes(busca.toLowerCase())&&(!fEl||c.elemento===fEl)&&(fVd===''||+c.vd===+fVd)).sort((a,b)=>!!b.fav-!!a.fav||a.nome.localeCompare(b.nome));
+  $('#itens').innerHTML=l.map(c=>`<div class="item"><button data-a="fav" data-id="${esc(c.id)}" aria-label="Favoritar">${c.fav?'★':'☆'}</button><button class="nome" data-a="abrir" data-id="${esc(c.id)}">${esc(c.nome)}</button><span style="color:${E[c.elemento]}">${esc(c.elemento)}</span><span>VD ${esc(c.vd)}</span><span class="fraco">${esc(c.tamanho)}</span></div>`).join('')||'<p>Nenhuma criatura encontrada.</p>';
+}
+function ficha(){
+  const c=atual(); let h=`<div class="cab" style="--el:${E[c.elemento]}"><h1>${esc(c.nome)}</h1>${esc(c.elemento)}, ${esc(c.tamanho)}. <b>VD ${esc(c.vd)}</b></div>
+  <b class="num pv">${c.pv} / ${c.pvMax} PV</b><div class="vida"><i style="width:${Math.max(0,Math.min(100,c.pv/c.pvMax*100||0))}%"></i></div>
+  <div class="bar"><input id="val" type="number" min="0" placeholder="Valor" style="width:100px" aria-label="Valor"><select id="tipo" aria-label="Tipo de dano">${opcoes(Regras.TIPOS)}</select><button class="p" data-a="dano">Aplicar dano</button><button data-a="manual">Dano direto</button><button data-a="cura">Curar</button><button data-a="definir">Definir PV</button></div><p class="fraco">${esc(log)}</p>
+  <nav>${['Status','Combate','Descrição','Comportamento'].map(a=>`<button data-a="aba" data-v="${a}" class="${a===aba?'on':''}">${a}</button>`).join('')}</nav>`;
+  if(aba==='Status') h+=`<div class="atr">${['agi','for','int','pre','vig'].map(a=>`<div>${a.toUpperCase()}<b class="num">${esc(c[a])}</b></div>`).join('')}</div>
+    <h2>Sentidos</h2>${botao(c.percepcao,'Percepção')}${botao(c.iniciativa,'Iniciativa')} ${esc(c.sentidos)}
+    <h2>Defesa ${esc(c.defesa)}</h2>${botao(c.fort,'Fortitude')}${botao(c.ref,'Reflexos')}${botao(c.von,'Vontade')}
+    ${[['Resistências',c.res],['Vulnerabilidades',c.vul],['Imunidades',c.imu]].filter(x=>x[1]).map(x=>`<div class="linha"><b>${x[0]}:</b> ${esc(x[1])}</div>`).join('')}
+    <h2>Perícias</h2>${String(c.pericias||'').split('\n').map(p=>{const m=p.match(/^(.*?)\s+([\dd+\-p]+)\s*$/);return m?botao(m[2],m[1]):esc(p)}).join('')}
+    <h2>Deslocamento</h2>${esc(c.desl)}`;
+  else if(aba==='Combate') h+=['Passiva','Padrão','Movimento','Completa','Livre','Reação','Outra'].map(t=>{const l=(c.acoes||[]).filter(a=>a.tipo===t);return l.length?`<h2>${t}</h2>`+l.map(a=>`<div class="linha ${a.destaque?'dest':''}"><b>${esc(a.nome)}</b> ${botao(a.ataque,'Ataque')}${botao(a.dano,'Dano',0)} ${a.dano?esc(a.tipoDano):''}<div class="pre">${texto(a.desc)}</div></div>`).join(''):''}).join('')||'<p>Sem ações. Use “Editar” para adicionar.</p>';
+  else h+=`<p class="pre">${esc(c[aba==='Descrição'?'descricao':'comportamento'])||'Nada registrado. Use “Editar” para escrever.'}</p>`;
+  app.innerHTML=h+`<div class="bar" style="margin-top:32px"><button data-a="editar">Editar</button><button data-a="duplicar">Duplicar</button><button data-a="exportar" data-um="1">Exportar ficha</button><button data-a="excluir">${apagar?'Confirmar exclusão':'Excluir'}</button></div>`;
+}
+const campos=[['nome','Nome'],['vd','VD'],['pvMax','PV máximos'],['agi','AGI'],['for','FOR'],['int','INT'],['pre','PRE'],['vig','VIG'],['defesa','Defesa'],['percepcao','Percepção'],['iniciativa','Iniciativa'],['fort','Fortitude'],['ref','Reflexos'],['von','Vontade'],['sentidos','Sentidos especiais'],['desl','Deslocamento'],['res','Resistências (balístico 10, corte 5)'],['vul','Vulnerabilidades'],['imu','Imunidades']];
+const areas=[['pericias','Perícias, uma por linha (Furtividade 2d20+5)'],['descricao','Descrição'],['comportamento','Comportamento e lembretes']];
+let rascunho;
+const inp=([k,r])=>`<label>${r}<input data-k="${k}" value="${esc(rascunho[k])}"></label>`;
+function editor(){
+  const r=rascunho;
+  app.innerHTML=`<div class="f">${campos.map(inp).join('')}<label>Elemento<select data-k="elemento">${opcoes(Object.keys(E),r.elemento)}</select></label><label>Tamanho<select data-k="tamanho">${opcoes(['Minúsculo','Pequeno','Médio','Grande','Enorme','Colossal'],r.tamanho)}</select></label>
+  ${areas.map(([k,n])=>`<label class="largo">${n}<textarea data-k="${k}">${esc(r[k])}</textarea></label>`).join('')}</div>
+  <p><button data-a="verElem">Consultar elemento</button></p><p class="pre fraco" id="ref"></p><h2>Habilidades e ações</h2>
+  ${r.acoes.map((a,i)=>`<div class="f linha" data-i="${i}"><label>Nome<input data-ac="nome" value="${esc(a.nome)}"></label><label>Tipo<select data-ac="tipo">${opcoes(['Passiva','Padrão','Movimento','Completa','Livre','Reação','Outra'],a.tipo)}</select></label><label>Ataque<input data-ac="ataque" value="${esc(a.ataque)}"></label><label>Dano<input data-ac="dano" value="${esc(a.dano)}"></label><label>Tipo de dano<select data-ac="tipoDano">${opcoes(Regras.TIPOS,a.tipoDano)}</select></label><label><input type="checkbox" data-ac="destaque" style="width:auto" ${a.destaque?'checked':''}> Destacar</label><label class="largo">Descrição<textarea data-ac="desc">${esc(a.desc)}</textarea></label><button data-a="tirar">Remover ação</button></div>`).join('')}
+  <p class="bar"><button data-a="maisAcao">Adicionar ação</button><button class="p" data-a="gravar">Salvar ficha</button><button data-a="cancelar">Cancelar</button></p>`;
+}
+document.addEventListener('input',e=>{
+  const t=e.target, d=t.dataset;
+  if(['busca','fEl','fVd'].includes(t.id)){if(t.id==='busca')busca=t.value;else if(t.id==='fEl')fEl=t.value;else fVd=t.value;itens()}
+  if(d.el){elem[d.el]=t.value;salvar()}
+  if(d.k)rascunho[d.k]=t.value;
+  if(d.ac)rascunho.acoes[t.closest('[data-i]').dataset.i][d.ac]=t.type==='checkbox'?t.checked:t.value;
+});
+document.addEventListener('change',async e=>{
+  if(e.target.id!=='imp'||!e.target.files[0])return;
+  try{
+    const novas=[].concat(JSON.parse(await e.target.files[0].text()));
+    if(!novas.every(c=>c&&c.id&&typeof c.nome==='string'&&Array.isArray(c.acoes)))throw 0;
+    novas.forEach(n=>{n.pv=+n.pv||0;n.pvMax=+n.pvMax||0;const i=lista.findIndex(c=>c.id===n.id);i<0?lista.push(n):lista[i]=n});
+    salvar();render();aviso(`${novas.length} ficha(s) importada(s).`);
+  }catch{aviso('Arquivo inválido. Use um JSON exportado por este site.')}
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]'); if(!b){if(e.target.closest('#res'))aviso('');return}
+  const a=b.dataset.a, c=atual();
+  if(a==='rolar'){const r=Regras.rolar(b.dataset.e,+b.dataset.t);return aviso(r?`${esc(b.dataset.n)} (${esc(b.dataset.e)})<b class="num">${r.total}</b>${r.detalhe}`:'Expressão inválida. Use algo como 3d20+15.')}
+  if(['dano','manual','cura','definir'].includes(a)){
+    const v=$('#val').value; if(v===''||+v<0)return aviso('Informe um valor.');
+    const n=Math.floor(+v), antes=+c.pv;
+    if(a==='dano'){const r=Regras.calcularDano(c,n,$('#tipo').value);c.pv=Math.max(0,antes-r.final);log=r.texto}
+    else{c.pv=a==='manual'?Math.max(0,antes-n):a==='cura'?Math.min(+c.pvMax,antes+n):n;log=''}
+    log+=` (PV ${antes} → ${c.pv})`;salvar();return render();
+  }
+  if(a==='verElem')return $('#ref').textContent=elem[rascunho.elemento];
+  if(a!=='excluir')apagar=false;
+  if(a==='home'||a==='elementos')tela=a;
+  if(a==='abrir'){id=b.dataset.id;tela='ficha';aba='Status';log=''}
+  if(a==='fav'){const x=lista.find(x=>x.id===b.dataset.id);x.fav=!x.fav;salvar()}
+  if(a==='aba')aba=b.dataset.v;
+  if(a==='nova'){rascunho={id:novoId(),nome:'Nova criatura',vd:20,elemento:'Sangue',tamanho:'Médio',pv:10,pvMax:10,agi:1,for:1,int:1,pre:1,vig:1,acoes:[]};tela='editar'}
+  if(a==='editar'){rascunho=structuredClone(c);rascunho.acoes??=[];tela='editar'}
+  if(a==='maisAcao')rascunho.acoes.push({tipo:'Padrão',tipoDano:'corte'});
+  if(a==='tirar')rascunho.acoes.splice(b.closest('[data-i]').dataset.i,1);
+  if(a==='cancelar')tela=lista.some(x=>x.id===rascunho.id)?'ficha':'home';
+  if(a==='gravar'){
+    const r=rascunho,i=lista.findIndex(x=>x.id===r.id);
+    r.nome=r.nome.trim()||'Sem nome';r.pvMax=Math.max(0,+r.pvMax||0);
+    r.pv=i<0||+lista[i].pv===+lista[i].pvMax?r.pvMax:Math.min(+r.pv,r.pvMax);
+    i<0?lista.push(r):lista[i]=r;id=r.id;tela='ficha';salvar();
+  }
+  if(a==='duplicar'){const n={...structuredClone(c),id:novoId(),nome:c.nome+' (cópia)',pv:c.pvMax};lista.push(n);id=n.id;salvar()}
+  if(a==='excluir'){if(apagar){lista=lista.filter(x=>x!==c);tela='home';salvar()}apagar=!apagar}
+  if(a==='exportar'){
+    const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(b.dataset.um?c:lista,null,2)],{type:'application/json'}));
+    l.download='fichas.json';l.click();return;
+  }
+  render();
+});
+render();
+</script>
+</body>
+</html>
