@@ -26,12 +26,16 @@ nav button{background:none;border:0;padding:6px 12px}nav button.on{background:va
 .dest{border-left:4px solid #e0a030;padding-left:10px}
 .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.largo{grid-column:1/-1}
 #res{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;width:min(460px,92vw);max-height:85vh;overflow:auto;text-align:center;background:#000;border:3px solid var(--verm);padding:22px;font-size:1.15rem}#res:empty{display:none}
-#res .num{font-size:5.5rem}.partes{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 40px}.partes b.tipo{display:block;text-transform:uppercase;color:#e5636b}
+#res .num{font-size:5.5rem}.partes{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 40px}.partes b.tipo{display:block;text-transform:uppercase}
 aside{position:fixed;top:0;right:0;bottom:0;width:270px;overflow:auto;background:#161619;border-left:1px solid var(--linha);padding:12px;z-index:4;display:none}
 body.reg aside{display:block}@media(min-width:1280px){body.reg{padding-right:270px}}
 .ent{display:block;width:100%;margin:2px 0 12px;border-color:var(--verm);text-align:center}.cols{display:flex;justify-content:space-around}.cols b{font:700 1.7rem Oswald,sans-serif;display:block}
-.crit,#res .crit .num{color:#ff3b45}.total{position:absolute;right:14px;top:10px;text-align:right}.total b{font:700 2.2rem Oswald,sans-serif;display:block}
+.cols .crit b,#res .crit .num,#res .crit .total b{color:#ff3b45}.total{position:absolute;right:14px;top:10px;text-align:right}.total b{font:700 2.2rem Oswald,sans-serif;display:block}
 #res{padding-top:80px;animation:surge .18s ease-out}@keyframes surge{from{opacity:0;filter:blur(8px)}}@media(prefers-reduced-motion:reduce){#res{animation:none}}
+.topo{display:flex;gap:12px;align-items:center}.topo h1{flex:1}
+.vd{width:4.2rem;height:4.2rem;flex:none;border-radius:50%;background:#000;color:#fff;border:1px solid var(--linha);box-shadow:0 6px 14px #000;display:flex;flex-direction:column;align-items:center;justify-content:center;font:500 .75rem/1.1 Oswald,sans-serif}.vd b{font-size:1.5rem}
+.at{width:100%;background:none;border:0;padding:0}.at:hover{color:#e5484d}
+.sec>summary{background:#000;border-left:4px solid var(--verm);padding:5px 10px;margin:14px 0 8px;font:700 1rem Oswald,sans-serif;text-transform:uppercase;cursor:pointer}
 </style>
 </head>
 <body>
@@ -39,8 +43,8 @@ body.reg aside{display:block}@media(min-width:1280px){body.reg{padding-right:270
 <main id="app"></main><div id="res" role="status"></div><aside id="reg" aria-label="Registro de rolagens"></aside>
 <script src="regras.js"></script>
 <script>
-const $=s=>document.querySelector(s), app=$('#app');
-const E={Sangue:'#c0232c',Morte:'#77777f',Conhecimento:'#d9a520',Energia:'#8b4fd8',Medo:'#e8e8e8'};
+const $=s=>document.querySelector(s), app=$('#app');const ORDEM=['Reação','Livre','Movimento','Padrão','Completa','Outra'];const abertas=new Set();
+const E={Sangue:'#c0232c',Morte:'#9a9aa2',Conhecimento:'#d9a520',Energia:'#8b4fd8',Medo:'#e8e8e8'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const ler=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const novoId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -81,19 +85,23 @@ function itens(){
   $('#itens').innerHTML=l.map(c=>`<div class="item"><button data-a="fav" data-id="${esc(c.id)}" aria-label="Favoritar">${c.fav?'★':'☆'}</button><button class="nome" data-a="abrir" data-id="${esc(c.id)}">${esc(c.nome)}</button><span style="color:${E[c.elemento]}">${esc(c.elemento)}</span><span>VD ${esc(c.vd)}</span><span class="fraco">${esc(c.tamanho)}</span></div>`).join('')||'<p>Nenhuma criatura encontrada.</p>';
 }
 function ficha(){
-  const c=atual(); let h=`<div class="cab" style="--el:${E[c.elemento]}"><h1>${esc(c.nome)}</h1>${esc(c.elemento)}, ${esc(c.tamanho)}. <b>VD ${esc(c.vd)}</b></div>
+  const c=atual(); let h=`<div class="cab" style="--el:${E[c.elemento]}"><div class="topo"><h1>${esc(c.nome)}</h1><div class="vd">VD<b>${esc(c.vd)}</b></div></div><b style="color:${E[c.elemento]}">${esc(c.elemento)}</b>, ${esc(c.tamanho)}</div>
   <b class="num pv">${c.pv} / ${c.pvMax} PV</b><div class="vida"><i style="width:${Math.max(0,Math.min(100,c.pv/c.pvMax*100||0))}%"></i></div>
   <div class="bar"><input id="val" type="number" min="0" placeholder="Valor" style="width:100px" aria-label="Valor"><select id="tipo" aria-label="Tipo de dano">${opcoes(Regras.TIPOS)}</select><button class="p" data-a="dano">Aplicar dano</button><button data-a="manual">Dano direto</button><button data-a="cura">Curar</button><button data-a="definir">Definir PV</button></div><p class="fraco">${esc(log)}</p>
   ${c.ppDt||c.ppDano?`<div class="dest linha tags"><span class="tag" tabindex="0" data-tip="Ao enxergar a criatura, o personagem testa Vontade. Falha: sofre o dano mental. Sucesso: metade. Quem tem o NEX indicado é imune.">Presença Perturbadora</span> <b>DT ${esc(c.ppDt)}</b>, dano mental <b>${esc(c.ppDano)}</b>${c.ppNex?`, imune com NEX ${esc(c.ppNex)}%+`:''} ${botaoDano([[c.ppDano,'mental']])}</div>`:''}
   <nav>${['Status','Combate','Descrição','Comportamento'].map(a=>`<button data-a="aba" data-v="${a}" class="${a===aba?'on':''}">${a}</button>`).join('')}</nav>`;
-  if(aba==='Status') h+=`<div class="atr">${['agi','for','int','pre','vig'].map(a=>`<div>${a.toUpperCase()}<b class="num">${esc(c[a])}</b></div>`).join('')}</div>
+  if(aba==='Status') h+=`<div class="atr">${['agi','for','int','pre','vig'].map(a=>`<div>${a.toUpperCase()}<button class="num at" data-a="rolar" data-e="1d20" data-n="${a.toUpperCase()}" data-t="1" title="Rolar 1d20">${esc(c[a])}</button></div>`).join('')}</div>
     <h2>Sentidos</h2>${botao(c.percepcao,'Percepção')}${botao(c.iniciativa,'Iniciativa')} ${esc(c.sentidos)}
     <h2>Defesa ${esc(c.defesa)}</h2>${botao(c.fort,'Fortitude')}${botao(c.ref,'Reflexos')}${botao(c.von,'Vontade')}
     ${[['Resistências',Object.entries(c.res).filter(x=>x[1]).map(([t,v])=>`${t} ${v}`)],['Vulnerabilidades',c.vul],['Imunidades',[...c.imu,c.imuCond].filter(Boolean)]].filter(x=>x[1].length).map(x=>`<div class="linha"><b>${x[0]}:</b> ${esc(x[1].join(', '))}</div>`).join('')}
     ${c.esp.length?'<h2>Habilidades especiais</h2><div class="tags">'+c.esp.filter(k=>Regras.HAB[k]).map(k=>{const[n,d]=Regras.HAB[k];return`<span class="tag" tabindex="0" data-tip="${d}">${n}${k==='cura'?' '+esc(c.cura)+(c.curaExc?'/'+esc(c.curaExc):''):''}</span>`}).join('')+'</div>':''}
     <h2>Perícias</h2>${String(c.pericias||'').split('\n').map(p=>{const m=p.match(/^(.*?)\s+([\dd+\-p]+)\s*$/);return m?botao(m[2],m[1]):esc(p)}).join('')}
     <h2>Deslocamento</h2>${esc(c.desl)}`;
-  else if(aba==='Combate') h+=['Passiva','Padrão','Movimento','Completa','Livre','Reação','Outra'].map(t=>{const l=(c.acoes||[]).filter(a=>a.tipo===t);return l.length?`<h2>${t}</h2>`+l.map(a=>`<div class="linha ${a.destaque?'dest':''}"><b>${esc(a.nome)}</b> ${botaoAtaque(a,c.acoes.indexOf(a))}<div class="pre">${texto(a.desc)}</div></div>`).join(''):''}).join('')||'<p>Sem ações. Use “Editar” para adicionar.</p>';
+  else if(aba==='Combate'){
+    const item=a=>`<div class="linha ${a.destaque?'dest':''}">${esc(a.tipo)} ✦ <b>${esc(a.nome)}</b><div class="pre">${texto(a.desc)}</div>${botaoAtaque(a,c.acoes.indexOf(a))}</div>`;
+    const passivas=(c.acoes||[]).filter(a=>a.tipo==='Passiva'), outras=ORDEM.flatMap(t=>(c.acoes||[]).filter(a=>a.tipo===t));
+    h+=(passivas.length?'<h2>Passivas</h2>'+passivas.map(item).join(''):'')+(passivas.length&&outras.length?'<hr>':'')+(outras.length?'<h2>Ações</h2>'+outras.map(item).join(''):'')||'<p>Sem ações. Use “Editar” para adicionar.</p>';
+  }
   else h+=`<p class="pre">${esc(c[aba==='Descrição'?'descricao':'comportamento'])||'Nada registrado. Use “Editar” para escrever.'}</p>`;
   app.innerHTML=h+`<div class="bar" style="margin-top:32px"><button data-a="editar">Editar</button><button data-a="duplicar">Duplicar</button><button data-a="exportar" data-um="1">Exportar ficha</button><button data-a="excluir">${apagar?'Confirmar exclusão':'Excluir'}</button></div>`;
 }
@@ -105,15 +113,17 @@ function editor(){
   const r=rascunho;
   app.innerHTML=`<div class="f">${campos.map(inp).join('')}<label>Elemento<select data-k="elemento">${opcoes(Object.keys(E),r.elemento)}</select></label><label>Tamanho<select data-k="tamanho">${opcoes(['Minúsculo','Pequeno','Médio','Grande','Enorme','Colossal'],r.tamanho)}</select></label>
   ${areas.map(([k,n])=>`<label class="largo">${n}<textarea data-k="${k}">${esc(r[k])}</textarea></label>`).join('')}</div>
-  <p><button data-a="verElem">Consultar elemento</button></p><p class="pre fraco" id="ref"></p><h2>Resistências, vulnerabilidades e imunidades</h2>
+  <p><button data-a="verElem">Consultar elemento</button></p><p class="pre fraco" id="ref"></p><details class="sec" data-sec="res" ${abertas.has('res')?'open':''}><summary>Resistências, vulnerabilidades e imunidades</summary>
   ${Regras.DEFESAS.map(t=>`<div class="def"><b>${t}</b><input type="number" min="0" placeholder="RD" aria-label="Resistência a ${t}" data-rd="${t}" value="${esc(r.res[t])}">${[['vul','Vulnerável'],['imu','Imune']].map(([k,n])=>`<label><input type="checkbox" data-marca="${k}" value="${t}" ${r[k].includes(t)?'checked':''}> ${n}</label>`).join('')}</div>`).join('')}
-  <h2>Presença Perturbadora</h2><div class="f">${inp(['ppDt','DT de Vontade'])}${inp(['ppDano','Dano mental (ex.: 2d6)'])}${inp(['ppNex','Imunes a partir de NEX (%)'])}</div>
-  <h2>Habilidades especiais</h2><details><summary>Adicionar habilidade</summary>${Object.entries(Regras.HAB).map(([k,[n,d]])=>`<label class="linha" style="display:block" title="${d}"><input type="checkbox" data-marca="esp" value="${k}" ${r.esp.includes(k)?'checked':''}> <b>${n}</b><br><span class="fraco">${d}</span></label>`).join('')}
+  </details><h2>Presença Perturbadora</h2><div class="f">${inp(['ppDt','DT de Vontade'])}${inp(['ppDano','Dano mental (ex.: 2d6)'])}${inp(['ppNex','Imunes a partir de NEX (%)'])}</div>
+  <details class="sec" data-sec="esp" ${abertas.has('esp')?'open':''}><summary>Habilidades especiais</summary>${Object.entries(Regras.HAB).map(([k,[n,d]])=>`<label class="linha" style="display:block" title="${d}"><input type="checkbox" data-marca="esp" value="${k}" ${r.esp.includes(k)?'checked':''}> <b>${n}</b><br><span class="fraco">${d}</span></label>`).join('')}
   <div class="f">${inp(['cura','Valor da Cura Acelerada'])}${inp(['curaExc','Não cura dano de (opcional)'])}</div></details>
-  <h2>Habilidades e ações</h2>
-  ${r.acoes.map((a,i)=>`<div class="f linha" data-i="${i}"><label>Nome<input data-ac="nome" value="${esc(a.nome)}"></label><label>Tipo<select data-ac="tipo">${opcoes(['Passiva','Padrão','Movimento','Completa','Livre','Reação','Outra'],a.tipo)}</select></label><label>Ataque<input data-ac="ataque" value="${esc(a.ataque)}"></label><label>Dano<input data-ac="dano" value="${esc(a.dano)}"></label><label>Tipo de dano<select data-ac="tipoDano">${opcoes(Regras.TIPOS,a.tipoDano)}</select></label>${(a.extras||[]).map((x,j)=>`<label>Dano secundário<input data-x="${j}" data-xk="dano" value="${esc(x.dano)}" placeholder="1d6"></label><label>Tipo secundário<select data-x="${j}" data-xk="tipo">${opcoes(Regras.TIPOS,x.tipo)}</select></label><label><input type="checkbox" data-x="${j}" data-xk="multi" style="width:auto" ${x.multi!==false?'checked':''}> Multiplica no crítico</label><button data-a="tirarDano" data-j="${j}">Remover dano secundário</button>`).join('')}<button data-a="maisDano">Adicionar dano secundário</button><label>Margem de crítico<input type="number" min="1" max="20" data-ac="margem" value="${esc(a.margem||20)}"></label><label>Multiplicador (×)<input type="number" min="2" data-ac="mult" value="${esc(a.mult||2)}"></label><label><input type="checkbox" data-ac="destaque" style="width:auto" ${a.destaque?'checked':''}> Destacar</label><label class="largo">Descrição<textarea data-ac="desc">${esc(a.desc)}</textarea></label><button data-a="tirar">Remover ação</button></div>`).join('')}
-  <p class="bar"><button data-a="maisAcao">Adicionar ação</button><button class="p" data-a="gravar">Salvar ficha</button><button data-a="cancelar">Cancelar</button></p>`;
+  <details class="sec" data-sec="acoes" ${abertas.has('acoes')?'open':''}><summary>Habilidades e ações</summary>
+  ${r.acoes.map((a,i)=>`<div class="f linha" data-i="${i}"><label>Nome<input data-ac="nome" value="${esc(a.nome)}"></label><label>Tipo<select data-ac="tipo">${opcoes(['Passiva',...ORDEM],a.tipo)}</select></label><label>Ataque<input data-ac="ataque" value="${esc(a.ataque)}"></label><label>Dano<input data-ac="dano" value="${esc(a.dano)}"></label><label>Tipo de dano<select data-ac="tipoDano">${opcoes(Regras.TIPOS,a.tipoDano)}</select></label>${(a.extras||[]).map((x,j)=>`<label>Dano secundário<input data-x="${j}" data-xk="dano" value="${esc(x.dano)}" placeholder="1d6"></label><label>Tipo secundário<select data-x="${j}" data-xk="tipo">${opcoes(Regras.TIPOS,x.tipo)}</select></label><label><input type="checkbox" data-x="${j}" data-xk="multi" style="width:auto" ${x.multi!==false?'checked':''}> Multiplica no crítico</label><button data-a="tirarDano" data-j="${j}">Remover dano secundário</button>`).join('')}<button data-a="maisDano">Adicionar dano secundário</button><label>Margem de crítico<input type="number" min="1" max="20" data-ac="margem" value="${esc(a.margem||20)}"></label><label>Multiplicador (×)<input type="number" min="2" data-ac="mult" value="${esc(a.mult||2)}"></label><label><input type="checkbox" data-ac="destaque" style="width:auto" ${a.destaque?'checked':''}> Destacar</label><label class="largo">Descrição<textarea data-ac="desc">${esc(a.desc)}</textarea></label><button data-a="tirar">Remover ação</button></div>`).join('')}
+  <p><button data-a="maisAcao">Adicionar ação</button></p></details>
+  <p class="bar"><button class="p" data-a="gravar">Salvar ficha</button><button data-a="cancelar">Cancelar</button></p>`;
 }
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.sec;if(k)e.target.open?abertas.add(k):abertas.delete(k)},true);
 document.addEventListener('input',e=>{
   const t=e.target, d=t.dataset;
   if(['busca','fEl','fVd'].includes(t.id)){if(t.id==='busca')busca=t.value;else if(t.id==='fEl')fEl=t.value;else fVd=t.value;itens()}
@@ -161,6 +171,7 @@ document.addEventListener('click',e=>{
   if(a==='abrir'){id=b.dataset.id;tela='ficha';aba='Status';log=''}
   if(a==='fav'){const x=lista.find(x=>x.id===b.dataset.id);x.fav=!x.fav;salvar()}
   if(a==='aba')aba=b.dataset.v;
+  if(a==='nova'||a==='editar')abertas.clear();
   if(a==='nova'){rascunho={id:novoId(),nome:'Nova criatura',vd:20,elemento:'Sangue',tamanho:'Médio',pv:10,pvMax:10,agi:1,for:1,int:1,pre:1,vig:1,acoes:[]};Regras.migrar(rascunho);tela='editar'}
   if(a==='editar'){rascunho=structuredClone(c);rascunho.acoes??=[];tela='editar'}
   if(a==='maisAcao')rascunho.acoes.push({tipo:'Padrão',tipoDano:'corte'});
