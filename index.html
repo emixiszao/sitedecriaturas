@@ -36,6 +36,9 @@ body.reg aside{display:block}@media(min-width:1280px){body.reg{padding-right:270
 .vd{width:4.2rem;height:4.2rem;flex:none;border-radius:50%;background:#000;color:#fff;border:1px solid var(--linha);box-shadow:0 6px 14px #000;display:flex;flex-direction:column;align-items:center;justify-content:center;font:500 .75rem/1.1 Oswald,sans-serif}.vd b{font-size:1.5rem}
 .at{width:100%;background:none;border:0;padding:0}.at:hover{color:#e5484d}
 .sec>summary{background:#000;border-left:4px solid var(--verm);padding:5px 10px;margin:14px 0 8px;font:700 1rem Oswald,sans-serif;text-transform:uppercase;cursor:pointer}
+.rod{text-align:center;font:700 .9rem Oswald,sans-serif}.rod .p{display:block;font-size:1.25rem;padding:8px 18px}.rod button:not(.p){font-size:.7rem;padding:0 6px}.topo{flex-wrap:wrap}
+.tit{text-transform:uppercase}.man{color:#ff3b45;text-transform:uppercase}.flut{margin:8px 0 14px}.flut button{border-radius:20px;box-shadow:0 5px 12px #000;font-family:Oswald,sans-serif}
+.cond{background:var(--cinza);border:1px solid var(--linha);margin:0 6px 6px 0;font-size:.85rem;padding:2px 9px}.cond.on{background:var(--verm);border-color:#e5484d}
 </style>
 </head>
 <body>
@@ -43,7 +46,7 @@ body.reg aside{display:block}@media(min-width:1280px){body.reg{padding-right:270
 <main id="app"></main><div id="res" role="status"></div><aside id="reg" aria-label="Registro de rolagens"></aside>
 <script src="regras.js"></script>
 <script>
-const $=s=>document.querySelector(s), app=$('#app');const ORDEM=['Reação','Livre','Movimento','Padrão','Completa','Outra'];const abertas=new Set();
+const $=s=>document.querySelector(s), app=$('#app');const ORDEM=['Reação','Livre','Movimento','Padrão','Completa','Outra'];const abertas=new Set();let painel='';
 const E={Sangue:'#c0232c',Morte:'#9a9aa2',Conhecimento:'#d9a520',Energia:'#8b4fd8',Medo:'#e8e8e8'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const ler=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
@@ -64,6 +67,7 @@ function mostrar(nome,cols,crit,html){
 function abrirResultado(h){const r=$('#res');r.style.animation='none';r.offsetHeight;r.style.animation='';aviso(h)}
 const parte=(r,rotulo,expr)=>`<div>${r?`<b class="num">${r.total}</b><b class="tipo">(${esc(rotulo)})</b><small>${esc(expr)}: ${r.detalhe}</small>`:`Expressão inválida: ${esc(expr)}`}</div>`;
 const botaoAtaque=(a,i)=>a.ataque||a.dano?`<button class="dado" data-a="atacar" data-i="${i}">Atacar ${esc([a.ataque,[a,...(a.extras||[])].filter(x=>x.dano).map(x=>x.dano+' '+(x.tipoDano||x.tipo)).join(' + ')].filter(Boolean).join(' | '))}</button>`:'';
+const chip=(k,v)=>`<button class="tag cond ${v?'on':''}" data-a="cond" data-k="${esc(k)}" data-tip="${esc(Regras.CONDICOES[k])}">${esc(k)}${v?' ('+(v==='X'?'∞':v)+')':''}</button>`;
 const botaoDano=partes=>{const p=partes.filter(x=>x[0]);return p.length?`<button class="dado" data-a="rolardano" data-p="${esc(JSON.stringify(p))}">Dano ${esc(p.map(x=>x.join(' ')).join(' + '))}</button>`:''};
 const atual=()=>lista.find(c=>c.id===id);
 const botao=(expr,nome,teste=1)=>expr?`<button class="dado" data-a="rolar" data-e="${esc(expr)}" data-n="${esc(nome)}" data-t="${teste}">${esc(nome)} ${esc(expr)}</button>`:'';
@@ -85,9 +89,10 @@ function itens(){
   $('#itens').innerHTML=l.map(c=>`<div class="item"><button data-a="fav" data-id="${esc(c.id)}" aria-label="Favoritar">${c.fav?'★':'☆'}</button><button class="nome" data-a="abrir" data-id="${esc(c.id)}">${esc(c.nome)}</button><span style="color:${E[c.elemento]}">${esc(c.elemento)}</span><span>VD ${esc(c.vd)}</span><span class="fraco">${esc(c.tamanho)}</span></div>`).join('')||'<p>Nenhuma criatura encontrada.</p>';
 }
 function ficha(){
-  const c=atual(); let h=`<div class="cab" style="--el:${E[c.elemento]}"><div class="topo"><h1>${esc(c.nome)}</h1><div class="vd">VD<b>${esc(c.vd)}</b></div></div><b style="color:${E[c.elemento]}">${esc(c.elemento)}</b>, ${esc(c.tamanho)}</div>
+  const c=atual(); let h=`<div class="cab" style="--el:${E[c.elemento]}"><div class="topo"><h1>${esc(c.nome)}</h1><div class="rod"><button class="p" data-a="rodada">PASSAR RODADA ➜</button><div>RODADA ATUAL: ${c.rodada||1}</div><button data-a="zerar">Reiniciar</button></div><div class="vd">VD<b>${esc(c.vd)}</b></div></div><b style="color:${E[c.elemento]}">${esc(c.elemento)}</b>, ${esc(c.tamanho)}</div>
   <b class="num pv">${c.pv} / ${c.pvMax} PV</b><div class="vida"><i style="width:${Math.max(0,Math.min(100,c.pv/c.pvMax*100||0))}%"></i></div>
   <div class="bar"><input id="val" type="number" min="0" placeholder="Valor" style="width:100px" aria-label="Valor"><select id="tipo" aria-label="Tipo de dano">${opcoes(Regras.TIPOS)}</select><button class="p" data-a="dano">Aplicar dano</button><button data-a="manual">Dano direto</button><button data-a="cura">Curar</button><button data-a="definir">Definir PV</button></div><p class="fraco">${esc(log)}</p>
+  <div class="tags">${Object.entries(c.cond||{}).map(([k,v])=>chip(k,v)).join('')}</div>
   ${c.ppDt||c.ppDano?`<div class="dest linha tags"><span class="tag" tabindex="0" data-tip="Ao enxergar a criatura, o personagem testa Vontade. Falha: sofre o dano mental. Sucesso: metade. Quem tem o NEX indicado é imune.">Presença Perturbadora</span> <b>DT ${esc(c.ppDt)}</b>, dano mental <b>${esc(c.ppDano)}</b>${c.ppNex?`, imune com NEX ${esc(c.ppNex)}%+`:''} ${botaoDano([[c.ppDano,'mental']])}</div>`:''}
   <nav>${['Status','Combate','Descrição','Comportamento'].map(a=>`<button data-a="aba" data-v="${a}" class="${a===aba?'on':''}">${a}</button>`).join('')}</nav>`;
   if(aba==='Status') h+=`<div class="atr">${['agi','for','int','pre','vig'].map(a=>`<div>${a.toUpperCase()}<button class="num at" data-a="rolar" data-e="1d20" data-n="${a.toUpperCase()}" data-t="1" title="Rolar 1d20">${esc(c[a])}</button></div>`).join('')}</div>
@@ -98,7 +103,10 @@ function ficha(){
     <h2>Perícias</h2>${String(c.pericias||'').split('\n').map(p=>{const m=p.match(/^(.*?)\s+([\dd+\-p]+)\s*$/);return m?botao(m[2],m[1]):esc(p)}).join('')}
     <h2>Deslocamento</h2>${esc(c.desl)}`;
   else if(aba==='Combate'){
-    const item=a=>`<div class="linha ${a.destaque?'dest':''}">${esc(a.tipo)} ✦ <b>${esc(a.nome)}</b><div class="pre">${texto(a.desc)}</div>${botaoAtaque(a,c.acoes.indexOf(a))}</div>`;
+    h+=`<div class="bar flut">${[['man','MANOBRAS'],['cond','CONDIÇÕES']].map(([k,n])=>`<button data-a="painel" data-v="${k}" class="${painel===k?'p':''}">${n} ${painel===k?'▴':'▾'}</button>`).join('')}</div>`;
+    if(painel==='man')h+=Object.entries(Regras.MANOBRAS).map(([n,d])=>`<p><b class="man">${n}</b> ${d}</p>`).join('')+'<hr>';
+    if(painel==='cond')h+=`<p><label>Duração em rodadas (X = infinita) <input id="dur" value="X" style="width:70px"></label><br><small class="fraco">Clique para marcar; clique de novo para tirar.</small></p><div class="tags">${Object.keys(Regras.CONDICOES).map(k=>chip(k,c.cond?.[k])).join('')}</div><hr>`;
+    const item=a=>`<div class="linha ${a.destaque?'dest':''}"><div class="tit">${esc(a.tipo)} ✦ <b>${esc(a.nome)}</b></div><div class="pre">${texto(a.desc)}</div>${botaoAtaque(a,c.acoes.indexOf(a))}</div>`;
     const passivas=(c.acoes||[]).filter(a=>a.tipo==='Passiva'), outras=ORDEM.flatMap(t=>(c.acoes||[]).filter(a=>a.tipo===t));
     h+=(passivas.length?'<h2>Passivas</h2>'+passivas.map(item).join(''):'')+(passivas.length&&outras.length?'<hr>':'')+(outras.length?'<h2>Ações</h2>'+outras.map(item).join(''):'')||'<p>Sem ações. Use “Editar” para adicionar.</p>';
   }
@@ -161,10 +169,20 @@ document.addEventListener('click',e=>{
   if(['dano','manual','cura','definir'].includes(a)){
     const v=$('#val').value; if(v===''||+v<0)return aviso('Informe um valor.');
     const n=Math.floor(+v), antes=+c.pv;
-    if(a==='dano'){const r=Regras.calcularDano(c,n,$('#tipo').value);c.pv=Math.max(0,antes-r.final);log=r.texto}
+    if(a==='dano'){const r=Regras.calcularDano(c,n,$('#tipo').value);c.pv=Math.max(0,antes-r.final);log=r.texto;if(Regras.bloqueiaCura(c,$('#tipo').value))c.naoCura=(+c.naoCura||0)+Math.min(antes,r.final)}
     else{c.pv=a==='manual'?Math.max(0,antes-n):a==='cura'?Math.min(+c.pvMax,antes+n):n;log=''}
+    c.naoCura=Math.max(0,Math.min(+c.naoCura||0,+c.pvMax-c.pv));
     log+=` (PV ${antes} → ${c.pv})`;salvar();return render();
   }
+  if(a==='painel'){painel=painel===b.dataset.v?'':b.dataset.v;return render()}
+  if(a==='cond'){
+    const k=b.dataset.k; c.cond??={};
+    if(c.cond[k])delete c.cond[k];
+    else{const d=($('#dur')?.value||'X').trim().toUpperCase();if(d!=='X'&&!(Number.isInteger(+d)&&+d>0))return aviso('Duração: um número ou X.');c.cond[k]=d==='X'?'X':+d}
+    const dur=$('#dur')?.value;salvar();render();if(dur&&$('#dur'))$('#dur').value=dur;return;
+  }
+  if(a==='rodada'){const antes=+c.pv,r=Regras.passarRodada(c);log=`Rodada ${c.rodada}`+(r.curou?`. Cura acelerada +${r.curou} (PV ${antes} → ${c.pv})`:'')+(r.fim.length?`. Terminou: ${r.fim.join(', ')}`:'');salvar();return render()}
+  if(a==='zerar'){c.rodada=1;c.cond={};c.naoCura=0;log='Rodada reiniciada e condições removidas.';salvar();return render()}
   if(a==='verElem')return $('#ref').textContent=elem[rascunho.elemento];
   if(a!=='excluir')apagar=false;
   if(a==='home'||a==='elementos')tela=a;
@@ -185,7 +203,7 @@ document.addEventListener('click',e=>{
     r.pv=i<0||+lista[i].pv===+lista[i].pvMax?r.pvMax:Math.min(+r.pv,r.pvMax);
     i<0?lista.push(r):lista[i]=r;id=r.id;tela='ficha';salvar();
   }
-  if(a==='duplicar'){const n={...structuredClone(c),id:novoId(),nome:c.nome+' (cópia)',pv:c.pvMax};lista.push(n);id=n.id;salvar()}
+  if(a==='duplicar'){const n={...structuredClone(c),id:novoId(),nome:c.nome+' (cópia)',pv:c.pvMax,rodada:1,cond:{},naoCura:0};lista.push(n);id=n.id;salvar()}
   if(a==='excluir'){if(apagar){lista=lista.filter(x=>x!==c);tela='home';salvar()}apagar=!apagar}
   if(a==='exportar'){
     const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(b.dataset.um?c:{fichas:lista,elementos:elem},null,2)],{type:'application/json'}));
