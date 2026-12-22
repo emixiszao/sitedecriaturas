@@ -62,8 +62,8 @@
     const ataque = a.ataque ? rolar(a.ataque, true, rnd) : null;
     const margem = +a.margem || 20, mult = +a.mult || 2;
     const crit = !!ataque && ataque.natural >= margem;
-    const danos = [{ dano: a.dano, tipo: a.tipoDano }, ...(a.extras || [])].filter(x => x.dano).map(x => {
-      const expr = crit && x.multi !== false ? multiplicar(x.dano, mult) : x.dano;
+    const danos = [{ dano: a.dano, tipo: a.tipoDano, principal: true }, ...(a.extras || [])].filter(x => x.dano).map(x => {
+      const expr = crit && x.principal ? multiplicar(x.dano, mult) : x.dano;
       return { expr, tipo: x.tipo, r: rolar(expr, false, rnd) };
     });
     return { ataque, crit, mult, danos, total: danos.reduce((t, d) => t + (d.r ? d.r.total : 0), 0) };
