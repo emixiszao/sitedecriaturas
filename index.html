@@ -39,10 +39,17 @@ body.reg aside{display:block}@media(min-width:1280px){body.reg{padding-right:270
 .rod{text-align:center;font:700 .9rem Oswald,sans-serif}.rod .p{display:block;font-size:1.25rem;padding:8px 18px}.rod button:not(.p){font-size:.7rem;padding:0 6px}.topo{flex-wrap:wrap}
 .tit{text-transform:uppercase}.man{color:#ff3b45;text-transform:uppercase}.flut{margin:8px 0 14px}.flut button{border-radius:20px;box-shadow:0 5px 12px #000;font-family:Oswald,sans-serif}
 .cond{background:var(--cinza);border:1px solid var(--linha);margin:0 6px 6px 0;font-size:.85rem;padding:2px 9px}.cond.on{background:var(--verm);border-color:#e5484d}
+.ini-add{margin-bottom:10px}.ini-add input{min-width:0}
+.ini-l{margin:8px 0 0;padding:0;list-style:none}.ini-l li{display:flex;gap:10px;align-items:center;padding:2px 0;border-bottom:1px solid var(--linha)}
+.ord{width:1.8rem;text-align:right;color:#ff3b45;font:700 1.1rem Oswald,sans-serif}
+.in{flex:1;min-width:0;color:#fff;font-weight:700;background:none;border:0;padding:3px 0;text-align:left;overflow-wrap:anywhere}button.in:hover{text-decoration:underline}
+.ini-l .vez .in{color:#ff3b45}
+.ini-n{width:4.4rem;text-align:right;background:none;border:0;border-bottom:1px solid var(--linha);padding:2px 4px;font:700 1.1rem Oswald,sans-serif;color:#fff}
+.lix{background:none;border:0;padding:2px 6px;opacity:.65}.lix:hover{opacity:1}
 </style>
 </head>
 <body>
-<header class="bar"><h1 style="flex:1">Ameaças</h1><button data-a="home">Biblioteca</button><button data-a="elementos">Elementos</button><button data-a="verRegistro">Registro</button></header>
+<header class="bar"><h1 style="flex:1">Ameaças</h1><button data-a="home">Biblioteca</button><button data-a="iniciativa">Iniciativa</button><button data-a="elementos">Elementos</button><button data-a="verRegistro">Registro</button></header>
 <main id="app"></main><div id="res" role="status"></div><aside id="reg" aria-label="Registro de rolagens"></aside>
 <script src="regras.js"></script>
 <script>
@@ -58,6 +65,57 @@ let tela='home', id, aba='Status', busca='', fEl='', fVd='', log='', apagar;
 const salvar=()=>{try{localStorage.setItem('fichas',JSON.stringify(lista));localStorage.setItem('elementos',JSON.stringify(elem))}catch{aviso('Não foi possível salvar. Exporte suas fichas.')}};
 const aviso=h=>$('#res').innerHTML=h&&h+'<div class="fraco">toque para fechar</div>';
 let registro=ler('registro',[]);
+// ---------- iniciativa ----------
+// ini = { lista: [{ id, nome, ini, cid }], atual: id de quem joga agora (null = o primeiro), rodada }
+// cid = id da ficha da biblioteca com o mesmo nome (é nela que a cura acelerada e as condições passam no fim da rodada)
+let ini=ler('iniciativa',null), confIni=false;
+if(!ini||!Array.isArray(ini.lista))ini={lista:[],atual:null,rodada:1};
+ini.rodada=+ini.rodada||1;
+const salvarIni=()=>{try{localStorage.setItem('iniciativa',JSON.stringify(ini))}catch{}};
+const numIni=v=>v===''||v==null||!Number.isFinite(+v)?-Infinity:+v;
+// maior iniciativa primeiro; empate fica na ordem em que foram adicionados; sem número vai para o fim
+const ordenada=()=>ini.lista.map((e,i)=>({e,i})).sort((a,b)=>(numIni(b.e.ini)-numIni(a.e.ini))||a.i-b.i).map(x=>x.e);
+function iniAdd(){
+  const nome=$('#iniNome').value.trim(); if(!nome)return aviso('Digite o nome.');
+  let n=$('#iniNum').value.trim();
+  const c=lista.find(x=>x.nome.trim().toLowerCase()===nome.toLowerCase());
+  if(n===''&&c?.iniciativa){const r=Regras.rolar(c.iniciativa,true);if(r)n=String(r.total)}   // ficha da biblioteca sem número: rola a iniciativa dela
+  ini.lista.push({id:novoId(),nome,ini:n!==''&&Number.isFinite(+n)?+n:'',cid:c?.id||null});
+  salvarIni();
+}
+function iniDel(idDel){
+  const o=ordenada(), i=o.findIndex(e=>e.id===idDel), vezId=(o.find(e=>e.id===ini.atual)||o[0])?.id;
+  ini.lista=ini.lista.filter(e=>e.id!==idDel);
+  const o2=ordenada();
+  ini.atual=vezId===idDel?(o2[i]||o2[0])?.id??null:vezId;   // se apagou quem jogava, a vez vai para o próximo
+  salvarIni();
+}
+function passarTurno(){
+  const o=ordenada(); if(!o.length)return;
+  let i=o.findIndex(e=>e.id===ini.atual); if(i<0)i=0;
+  if(i+1<o.length){ini.atual=o[i+1].id;salvarIni();return}
+  ini.atual=o[0].id;fimDeRodada();                            // passou a última pessoa: fecha a rodada
+}
+function fimDeRodada(){
+  const feitos=new Set(), msgs=[];
+  for(const e of ini.lista){
+    const c=e.cid&&!feitos.has(e.cid)&&lista.find(x=>x.id===e.cid); if(!c)continue;
+    feitos.add(e.cid);
+    const antes=+c.pv, r=Regras.passarRodada(c), p=[];
+    if(r.curou)p.push(`cura acelerada +${r.curou} (PV ${antes} → ${c.pv})`);
+    if(r.fim.length)p.push(`terminou: ${r.fim.join(', ')}`);
+    if(p.length)msgs.push(`<div><b>${esc(c.nome)}</b>: ${esc(p.join('. '))}</div>`);
+  }
+  ini.rodada++;salvar();salvarIni();
+  aviso(`<div>Nova rodada</div><b class="num">${ini.rodada}</b>`+(msgs.join('')||'<span class="fraco">Nada a atualizar nas fichas.</span>'));
+}
+function iniciativa(){
+  const o=ordenada(), vez=o.find(e=>e.id===ini.atual)||o[0];
+  app.innerHTML=`<div class="bar ini-add"><input id="iniNome" list="iniLib" placeholder="Nome" autocomplete="off" aria-label="Nome" style="flex:1;min-width:140px"><input id="iniNum" type="number" placeholder="Inic." aria-label="Iniciativa" style="width:90px"><button class="p" data-a="ini_add">Adicionar</button></div>
+  <datalist id="iniLib">${lista.map(c=>`<option value="${esc(c.nome)}">`).join('')}</datalist>
+  ${o.length?`<div class="bar"><button class="p" data-a="ini_turno">PASSAR TURNO ➜</button><b class="fraco">Rodada ${ini.rodada}</b><span style="flex:1"></span><button data-a="ini_zerar">Reiniciar</button><button data-a="ini_limpar">${confIni?'Confirmar?':'Limpar lista'}</button></div>`:''}
+  <ol class="ini-l">${o.map((e,i)=>`<li class="${e===vez?'vez':''}"><b class="ord">${i+1}</b>${e.cid&&lista.some(c=>c.id===e.cid)?`<button class="in" data-a="abrir" data-id="${esc(e.cid)}">${esc(e.nome)}</button>`:`<span class="in">${esc(e.nome)}</span>`}<input class="ini-n" type="number" data-in="${esc(e.id)}" value="${esc(e.ini)}" placeholder="—" aria-label="Iniciativa de ${esc(e.nome)}"><button class="lix" data-a="ini_del" data-id="${esc(e.id)}" aria-label="Remover ${esc(e.nome)}">🗑</button></li>`).join('')||'<li class="fraco">Ninguém na iniciativa. Adicione os nomes acima.</li>'}</ol>`;
+}
 function desenharRegistro(){$('#reg').innerHTML='<div class="bar"><b style="flex:1">Registro</b><button data-a="limpar">Limpar</button><button data-a="verRegistro">Fechar</button></div>'+registro.map((x,i)=>`<p style="margin:10px 0 0">${esc(x.quem)}</p><button class="ent" data-a="rever" data-n="${i}"><b>${esc(x.nome)}</b><span class="cols">${x.cols.map(([r,v])=>`<span class="${x.crit?'crit':''}"><b>${esc(v)}</b>${r}</span>`).join('')}</span></button><small class="fraco">${esc(x.data)}</small>`).join('')}
 function mostrar(nome,cols,crit,html){
   registro=[{quem:atual().nome,nome,cols,crit,html,data:new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})},...registro].slice(0,50);
@@ -82,14 +140,14 @@ function render(){
     itens();
   }else if(tela==='elementos'){
     app.innerHTML=Object.keys(E).map(n=>`<h2 style="--el:${E[n]}">${n}</h2><textarea data-el="${n}" aria-label="${n}" style="min-height:140px">${esc(elem[n])}</textarea>`).join('');
-  }else if(tela==='editar') editor(); else ficha();
+  }else if(tela==='iniciativa') iniciativa(); else if(tela==='editar') editor(); else ficha();
 }
 function itens(){
   const l=lista.filter(c=>c.nome.toLowerCase().includes(busca.toLowerCase())&&(!fEl||c.elemento===fEl)&&(fVd===''||+c.vd===+fVd)).sort((a,b)=>!!b.fav-!!a.fav||a.nome.localeCompare(b.nome));
   $('#itens').innerHTML=l.map(c=>`<div class="item"><button data-a="fav" data-id="${esc(c.id)}" aria-label="Favoritar">${c.fav?'★':'☆'}</button><button class="nome" data-a="abrir" data-id="${esc(c.id)}">${esc(c.nome)}</button><span style="color:${E[c.elemento]}">${esc(c.elemento)}</span><span>VD ${esc(c.vd)}</span><span class="fraco">${esc(c.tamanho)}</span></div>`).join('')||'<p>Nenhuma criatura encontrada.</p>';
 }
 function ficha(){
-  const c=atual(); let h=`<div class="cab" style="--el:${E[c.elemento]}"><div class="topo"><h1>${esc(c.nome)}</h1><div class="rod"><button class="p" data-a="rodada">PASSAR RODADA ➜</button><div>RODADA ATUAL: ${c.rodada||1}</div><button data-a="zerar">Reiniciar</button></div><div class="vd">VD<b>${esc(c.vd)}</b></div></div><b style="color:${E[c.elemento]}">${esc(c.elemento)}</b>, ${esc(c.tamanho)}</div>
+  const c=atual(); let h=`<div class="cab" style="--el:${E[c.elemento]}"><div class="topo"><h1>${esc(c.nome)}</h1><div class="rod"><button class="p" data-a="turno">PASSAR TURNO ➜</button><div>RODADA ATUAL: ${c.rodada||1}</div>${ini.lista.length?`<div class="fraco">VEZ DE: ${esc((ordenada().find(e=>e.id===ini.atual)||ordenada()[0]).nome)}</div>`:''}<button data-a="zerar">Reiniciar</button></div><div class="vd">VD<b>${esc(c.vd)}</b></div></div><b style="color:${E[c.elemento]}">${esc(c.elemento)}</b>, ${esc(c.tamanho)}</div>
   <b class="num pv">${c.pv} / ${c.pvMax} PV</b><div class="vida"><i style="width:${Math.max(0,Math.min(100,c.pv/c.pvMax*100||0))}%"></i></div>
   <div class="bar"><input id="val" type="number" min="0" placeholder="Valor" style="width:100px" aria-label="Valor"><select id="tipo" aria-label="Tipo de dano">${opcoes(Regras.TIPOS)}</select><button class="p" data-a="dano">Aplicar dano</button><button data-a="manual">Dano direto</button><button data-a="cura">Curar</button><button data-a="definir">Definir PV</button></div><p class="fraco">${esc(log)}</p>
   <div class="tags">${Object.entries(c.cond||{}).map(([k,v])=>chip(k,v)).join('')}</div>
@@ -181,11 +239,20 @@ document.addEventListener('click',e=>{
     else{const d=($('#dur')?.value||'X').trim().toUpperCase();if(d!=='X'&&!(Number.isInteger(+d)&&+d>0))return aviso('Duração: um número ou X.');c.cond[k]=d==='X'?'X':+d}
     const dur=$('#dur')?.value;salvar();render();if(dur&&$('#dur'))$('#dur').value=dur;return;
   }
-  if(a==='rodada'){const antes=+c.pv,r=Regras.passarRodada(c);log=`Rodada ${c.rodada}`+(r.curou?`. Cura acelerada +${r.curou} (PV ${antes} → ${c.pv})`:'')+(r.fim.length?`. Terminou: ${r.fim.join(', ')}`:'');salvar();return render()}
+  if(a==='turno'){
+    if(ini.lista.length){passarTurno();return render()}   // há iniciativa: passa a vez; a rodada fecha quando a última pessoa passa
+    const antes=+c.pv,r=Regras.passarRodada(c);log=`Rodada ${c.rodada}`+(r.curou?`. Cura acelerada +${r.curou} (PV ${antes} → ${c.pv})`:'')+(r.fim.length?`. Terminou: ${r.fim.join(', ')}`:'');salvar();return render()   // sem iniciativa: comportamento antigo (só esta criatura)
+  }
   if(a==='zerar'){c.rodada=1;c.cond={};c.naoCura=0;log='Rodada reiniciada e condições removidas.';salvar();return render()}
+  if(a!=='ini_limpar')confIni=false;
+  if(a==='ini_add'){iniAdd();render();$('#iniNome')?.focus();return}
+  if(a==='ini_del'){iniDel(b.dataset.id);return render()}
+  if(a==='ini_turno'){passarTurno();return render()}
+  if(a==='ini_zerar'){ini.atual=null;ini.rodada=1;salvarIni();return render()}
+  if(a==='ini_limpar'){if(confIni){ini={lista:[],atual:null,rodada:1};salvarIni()}confIni=!confIni;return render()}
   if(a==='verElem')return $('#ref').textContent=elem[rascunho.elemento];
   if(a!=='excluir')apagar=false;
-  if(a==='home'||a==='elementos')tela=a;
+  if(a==='home'||a==='elementos'||a==='iniciativa')tela=a;
   if(a==='abrir'){id=b.dataset.id;tela='ficha';aba='Status';log=''}
   if(a==='fav'){const x=lista.find(x=>x.id===b.dataset.id);x.fav=!x.fav;salvar()}
   if(a==='aba')aba=b.dataset.v;
@@ -211,6 +278,11 @@ document.addEventListener('click',e=>{
   }
   render();
 });
+document.addEventListener('change',e=>{
+  const t=e.target, y=t.dataset?.in&&ini.lista.find(z=>z.id===t.dataset.in); if(!y)return;
+  y.ini=t.value===''?'':+t.value;salvarIni();render();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['iniNome','iniNum'].includes(e.target.id)){iniAdd();render();$('#iniNome')?.focus()}});
 if(innerWidth>=1280)document.body.classList.add('reg');
 desenharRegistro();render();
 </script>
